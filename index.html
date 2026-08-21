@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Excel Master Data Consolidator</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:#f4f7fb;color:#172033}
+.header{background:#111827;color:#fff;padding:24px 6%;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:22px;font-weight:800}.tag{font-size:13px;opacity:.75}
+.container{max-width:1180px;margin:35px auto;padding:0 20px}
+.hero{margin-bottom:22px}.hero h1{font-size:34px;margin:0 0 8px}.hero p{color:#667085;margin:0}
+.card{background:#fff;border:1px solid #e4e7ec;border-radius:18px;padding:25px;box-shadow:0 8px 28px rgba(16,24,40,.06)}
+.drop{border:2px dashed #98a2b3;border-radius:16px;padding:45px 20px;text-align:center;cursor:pointer;background:#fafbfc;transition:.2s}
+.drop:hover,.drop.drag{border-color:#2563eb;background:#eff6ff}
+.drop h3{margin:12px 0 6px;font-size:20px}.drop p{color:#667085;margin:0}
+input[type=file]{display:none}
+.actions{display:flex;gap:12px;margin-top:18px;flex-wrap:wrap}
+button{border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer}
+.primary{background:#2563eb;color:#fff}.secondary{background:#eef2f7;color:#344054}
+.file-list{margin-top:18px;display:grid;gap:8px}.file{display:flex;justify-content:space-between;background:#f8fafc;padding:10px 12px;border-radius:9px;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:22px}
+.stat{background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:18px}.stat b{display:block;font-size:25px;margin-top:5px}.label{color:#667085;font-size:13px}
+.status{margin-top:15px;padding:12px;border-radius:10px;display:none}.error{background:#fef3f2;color:#b42318}.success{background:#ecfdf3;color:#027a48}
+.preview{margin-top:25px;overflow:auto;border:1px solid #e4e7ec;border-radius:12px;max-height:520px}
+table{border-collapse:collapse;width:100%;min-width:850px;background:#fff}th,td{padding:10px 12px;border-bottom:1px solid #eaecf0;text-align:left;white-space:nowrap;font-size:13px}th{position:sticky;top:0;background:#f8fafc}
+.hidden{display:none}
+.footer{text-align:center;color:#98a2b3;padding:30px;font-size:12px}
+@media(max-width:800px){.stats{grid-template-columns:repeat(2,1fr)}.hero h1{font-size:27px}}
+</style>
+</head>
+<body>
+<header class="header">
+  <div class="logo">Excel Master Data Consolidator</div>
+  <div class="tag">No Login • Direct Upload</div>
+</header>
+
+<main class="container">
+  <section class="hero">
+    <h1>Merge multiple Excel files into one Master Data file</h1>
+    <p>Upload 2 or more Excel files. Columns are matched automatically even when their order is different.</p>
+  </section>
+
+  <section class="card">
+    <label class="drop" id="drop">
+      <div style="font-size:40px">📊</div>
+      <h3>Drag & Drop Excel Files Here</h3>
+      <p>or click to choose files • XLSX / XLS • multiple files supported</p>
+      <input id="files" type="file" multiple accept=".xlsx,.xls">
+    </label>
+
+    <div id="fileList" class="file-list"></div>
+
+    <div class="actions">
+      <button class="primary" id="mergeBtn">Merge into Master Data</button>
+      <button class="secondary" id="clearBtn">Clear</button>
+    </div>
+
+    <div id="status" class="status"></div>
+  </section>
+
+  <section id="stats" class="stats hidden">
+    <div class="stat"><span class="label">Files Uploaded</span><b id="sFiles">0</b></div>
+    <div class="stat"><span class="label">Total Records</span><b id="sRecords">0</b></div>
+    <div class="stat"><span class="label">Columns</span><b id="sColumns">0</b></div>
+    <div class="stat"><span class="label">Duplicates Found</span><b id="sDuplicates">0</b></div>
+  </section>
+
+  <section id="result" class="card hidden" style="margin-top:22px">
+    <h2 style="margin-top:0">Master Data Preview</h2>
+    <p id="previewNote" style="color:#667085"></p>
+    <div class="actions">
+      <a id="download" href="#" style="text-decoration:none"><button class="primary">⬇ Download Master Excel</button></a>
+      <button class="secondary" id="newBtn">Start New Consolidation</button>
+    </div>
+    <div class="preview" id="preview"></div>
+  </section>
+</main>
+
+<div class="footer">Excel Master Data Consolidator • Files are processed for the current consolidation job.</div>
+
+<script>
+const input = document.getElementById('files');
+const drop = document.getElementById('drop');
+const fileList = document.getElementById('fileList');
+const status = document.getElementById('status');
+let selected = [];
+
+drop.addEventListener('click', () => input.click());
+input.addEventListener('change', () => addFiles([...input.files]));
+['dragenter','dragover'].forEach(e => drop.addEventListener(e, ev => {ev.preventDefault();drop.classList.add('drag')}));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => {ev.preventDefault();drop.classList.remove('drag')}));
+drop.addEventListener('drop', ev => addFiles([...ev.dataTransfer.files]));
+
+function addFiles(files){
+  selected = [...selected, ...files].filter((f,i,a)=>a.findIndex(x=>x.name===f.name && x.size===f.size)===i);
+  renderFiles();
+}
+function renderFiles(){
+  fileList.innerHTML = selected.map((f,i)=>`<div class="file"><span>📄 ${escapeHtml(f.name)}</span><span>${formatBytes(f.size)}</span></div>`).join('');
+}
+function formatBytes(n){return n<1024?n+' B':n<1024**2?(n/1024).toFixed(1)+' KB':(n/1024**2).toFixed(1)+' MB'}
+function escapeHtml(s){return s.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
+function showStatus(msg,type){status.textContent=msg;status.className='status '+type;status.style.display='block'}
+
+document.getElementById('clearBtn').onclick = reset;
+document.getElementById('newBtn').onclick = reset;
+
+function reset(){
+  selected=[];input.value='';renderFiles();status.style.display='none';
+  document.getElementById('stats').classList.add('hidden');
+  document.getElementById('result').classList.add('hidden');
+}
+
+document.getElementById('mergeBtn').onclick = async () => {
+  if(selected.length<2){showStatus('Please upload at least 2 Excel files.','error');return;}
+  const fd=new FormData();selected.forEach(f=>fd.append('files',f));
+  showStatus('Processing files and creating Master Data…','success');
+  try{
+    const res=await fetch('/merge',{method:'POST',body:fd});
+    const data=await res.json();
+    if(!res.ok) throw new Error(data.error||'Processing failed');
+    document.getElementById('sFiles').textContent=data.files;
+    document.getElementById('sRecords').textContent=data.records.toLocaleString();
+    document.getElementById('sColumns').textContent=data.columns;
+    document.getElementById('sDuplicates').textContent=data.duplicates;
+    document.getElementById('stats').classList.remove('hidden');
+    document.getElementById('download').href=data.download;
+    document.getElementById('previewNote').textContent=`Showing first ${Math.min(100,data.records).toLocaleString()} records. The downloaded file contains the complete Master Data.`;
+    const cols=data.columns_list;
+    let t='<table><thead><tr>'+cols.map(c=>`<th>${escapeHtml(c)}</th>`).join('')+'</tr></thead><tbody>';
+    data.preview.forEach(row=>{t+='<tr>'+cols.map(c=>`<td>${escapeHtml(row[c]??'')}</td>`).join('')+'</tr>'});
+    t+='</tbody></table>';
+    document.getElementById('preview').innerHTML=t;
+    document.getElementById('result').classList.remove('hidden');
+    showStatus('Master Data created successfully.','success');
+  }catch(err){showStatus(err.message,'error')}
+};
+</script>
+</body>
+</html>
